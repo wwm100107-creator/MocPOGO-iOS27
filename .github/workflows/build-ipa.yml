@@ -1,0 +1,52 @@
+name: Build MocPOGO iOS27 IPA (Unsigned for ESign / Sideloadly)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build MocPOGO.app (Release, Unsigned)
+        run: |
+          xcodebuild clean build \
+            -project MocPOGO.xcodeproj \
+            -scheme MocPOGO \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package into MocPOGO-iOS27.ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/MocPOGO.app Payload/
+          zip -r9 MocPOGO-iOS27.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MocPOGO-iOS27-IPA
+          path: MocPOGO-iOS27.ipa
+          if-no-files-found: error
+
+      - name: Publish Direct .ipa to GitHub Release (for ESign URL Import)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes || true
+          git tag -f latest
+          git push -f origin latest
+          gh release create latest MocPOGO-iOS27.ipa \
+            --title "MocPOGO iOS 27 (Unsigned IPA)" \
+            --notes "File .ipa chưa ký dành cho ESign / Feather / SideStore / Sideloadly."
